@@ -1,2 +1,5 @@
-# fleet-telemetry-dashboard
-Spring Boot + MySQL fleet telemetry platform: ingestion API, trip/idle/alert detection, live dashboard.
+# Fleet Telemetry Dashboard
+
+A backend platform that ingests raw vehicle telemetry and turns it into trips, idle time, and safety alerts, with a live dashboard.
+
+Status: work in progress.
