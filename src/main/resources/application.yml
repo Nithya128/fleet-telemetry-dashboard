@@ -1,0 +1,16 @@
+spring:
+  application:
+    name: fleet-telemetry-dashboard
+  datasource:
+    url: ${DB_URL:jdbc:mysql://localhost:3306/fleet}
+    username: ${DB_USER:fleet}
+    password: ${DB_PASSWORD:fleetpass}
+  jpa:
+    hibernate:
+      ddl-auto: validate
+    open-in-view: false
+  flyway:
+    enabled: true
+
+server:
+  port: 8080
