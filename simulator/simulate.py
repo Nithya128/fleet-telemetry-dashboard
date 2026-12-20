@@ -116,3 +116,72 @@ class Vehicle:
             "rpm": max(0, min(rpm, 10000)),
             "ignition": self.state != PARKED,
         }
+
+
+def send(session, url, payload, counts, dry_run):
+    if dry_run:
+        print(json.dumps(payload))
+        return
+    try:
+        resp = session.post(f"{url}/api/telemetry", json=payload, timeout=5)
+    except requests.RequestException as exc:
+        counts["network_error"] += 1
+        if counts["network_error"] == 1:
+            print(f"Cannot reach the API: {exc}")
+        return
+    counts[resp.status_code] += 1
+    if resp.status_code >= 400 and counts[resp.status_code] == 1:
+        print(f"First {resp.status_code} response: {resp.text}")
+
+
+def parse_args():
+    p = argparse.ArgumentParser(description="Fleet telemetry simulator")
+    p.add_argument("--vehicles", type=int, default=5, help="number of vehicles")
+    p.add_argument("--interval", type=float, default=1.0, help="real seconds between rounds of readings")
+    p.add_argument("--speedup", type=float, default=20.0, help="simulated seconds per real second")
+    p.add_argument("--lat", type=float, default=12.9716, help="centre latitude")
+    p.add_argument("--lon", type=float, default=77.5946, help="centre longitude")
+    p.add_argument("--url", default="http://localhost:8080", help="API base URL")
+    p.add_argument("--seed", type=int, help="random seed for repeatable data")
+    p.add_argument("--start", help="simulated start time ending in Z, e.g. 2026-12-18T10:00:00Z (default: now)")
+    p.add_argument("--ticks", type=int, default=0, help="rounds to run (0 = until Ctrl+C)")
+    p.add_argument("--dry-run", action="store_true", help="print readings instead of sending them")
+    return p.parse_args()
+
+
+def main():
+    args = parse_args()
+    rng = random.Random(args.seed)
+    if args.start:
+        sim_time = datetime.fromisoformat(args.start.replace("Z", "+00:00"))
+    else:
+        sim_time = datetime.now(timezone.utc).replace(microsecond=0)
+    vehicles = [
+        Vehicle(f"VEH-{i:03d}",
+                args.lat + rng.uniform(-0.03, 0.03), args.lon + rng.uniform(-0.03, 0.03),
+                args.lat, args.lon, rng)
+        for i in range(1, args.vehicles + 1)
+    ]
+    dt = args.interval * args.speedup
+    session, counts, tick = requests.Session(), Counter(), 0
+    if not args.dry_run:
+        print(f"Simulating {args.vehicles} vehicles: a reading every {dt:.0f} simulated seconds "
+              f"(every {args.interval}s real). Ctrl+C to stop.")
+    try:
+        while args.ticks == 0 or tick < args.ticks:
+            sim_time += timedelta(seconds=dt)
+            for v in vehicles:
+                v.step(dt)
+                send(session, args.url, v.reading(sim_time), counts, args.dry_run)
+            tick += 1
+            if not args.dry_run and tick % 10 == 0:
+                print(f"tick {tick}: " + " ".join(f"{v.id[-3:]}={v.state[0]}{v.speed:.0f}" for v in vehicles))
+            time.sleep(args.interval)
+    except KeyboardInterrupt:
+        pass
+    if not args.dry_run:
+        print("Done. Responses:", dict(counts))
+
+
+if __name__ == "__main__":
+    main()
