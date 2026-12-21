@@ -32,6 +32,11 @@ public class GlobalExceptionHandler {
                         + "(timestamps must look like 2026-12-18T10:00:00Z)"));
     }
 
+    @ExceptionHandler(fleet_telemetry_dashboard.service.BadRequestException.class)
+    public ResponseEntity<ApiError> handleBadRequest(fleet_telemetry_dashboard.service.BadRequestException ex) {
+        return build(HttpStatus.BAD_REQUEST, "Bad request", List.of(ex.getMessage()));
+    }
+
     private ResponseEntity<ApiError> build(HttpStatus status, String error, List<String> details) {
         ApiError body = new ApiError(Instant.now(), status.value(), error, details);
         return ResponseEntity.status(status).body(body);
