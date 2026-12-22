@@ -118,20 +118,45 @@ class Vehicle:
         }
 
 
-def send(session, url, payload, counts, dry_run):
-    if dry_run:
-        print(json.dumps(payload))
-        return
+def post(session, url, path, body, counts):
+    """POST JSON; returns the response, or None on a network error."""
     try:
-        resp = session.post(f"{url}/api/telemetry", json=payload, timeout=5)
+        return session.post(f"{url}{path}", json=body, timeout=10)
     except requests.RequestException as exc:
         counts["network_error"] += 1
         if counts["network_error"] == 1:
             print(f"Cannot reach the API: {exc}")
+        return None
+
+
+def send(session, url, payload, counts, dry_run):
+    if dry_run:
+        print(json.dumps(payload))
+        return
+    resp = post(session, url, "/api/telemetry", payload, counts)
+    if resp is None:
         return
     counts[resp.status_code] += 1
     if resp.status_code >= 400 and counts[resp.status_code] == 1:
         print(f"First {resp.status_code} response: {resp.text}")
+
+
+def send_batch(session, url, payloads, counts, dry_run):
+    if dry_run:
+        print(json.dumps(payloads))
+        return
+    resp = post(session, url, "/api/telemetry/batch", payloads, counts)
+    if resp is None:
+        return
+    if resp.status_code != 200:
+        counts[resp.status_code] += 1
+        print(f"Batch failed with {resp.status_code}: {resp.text}")
+        return
+    body = resp.json()
+    for key in ("stored", "duplicates", "rejected"):
+        counts[key] += body[key]
+    if body["rejected"]:
+        print("Rejected readings:", body["errors"])
 
 
 def parse_args():
@@ -145,6 +170,8 @@ def parse_args():
     p.add_argument("--seed", type=int, help="random seed for repeatable data")
     p.add_argument("--start", help="simulated start time ending in Z, e.g. 2026-12-18T10:00:00Z (default: now)")
     p.add_argument("--ticks", type=int, default=0, help="rounds to run (0 = until Ctrl+C)")
+    p.add_argument("--batch-size", type=int, default=5,
+                   help="readings per request for each vehicle (1 = use the single-reading endpoint)")
     p.add_argument("--dry-run", action="store_true", help="print readings instead of sending them")
     return p.parse_args()
 
@@ -164,21 +191,33 @@ def main():
     ]
     dt = args.interval * args.speedup
     session, counts, tick = requests.Session(), Counter(), 0
+    buffers = {v.id: [] for v in vehicles}
     if not args.dry_run:
         print(f"Simulating {args.vehicles} vehicles: a reading every {dt:.0f} simulated seconds "
-              f"(every {args.interval}s real). Ctrl+C to stop.")
+              f"(every {args.interval}s real), batches of {args.batch_size}. Ctrl+C to stop.")
     try:
         while args.ticks == 0 or tick < args.ticks:
             sim_time += timedelta(seconds=dt)
             for v in vehicles:
                 v.step(dt)
-                send(session, args.url, v.reading(sim_time), counts, args.dry_run)
+                reading = v.reading(sim_time)
+                if args.batch_size <= 1:
+                    send(session, args.url, reading, counts, args.dry_run)
+                else:
+                    buf = buffers[v.id]
+                    buf.append(reading)
+                    if len(buf) >= args.batch_size:
+                        send_batch(session, args.url, buf, counts, args.dry_run)
+                        buf.clear()
             tick += 1
             if not args.dry_run and tick % 10 == 0:
                 print(f"tick {tick}: " + " ".join(f"{v.id[-3:]}={v.state[0]}{v.speed:.0f}" for v in vehicles))
             time.sleep(args.interval)
     except KeyboardInterrupt:
         pass
+    for buf in buffers.values():
+        if buf:
+            send_batch(session, args.url, buf, counts, args.dry_run)
     if not args.dry_run:
         print("Done. Responses:", dict(counts))
 

@@ -16,3 +16,7 @@ Java, Spring Boot, MySQL, Flyway, Python (simulator), Docker
 - [ ] Query APIs
 - [ ] Live dashboard (map, trips, alerts)
 - [ ] Docker, CI, screenshots, demo
+
+## Performance
+Batch ingestion (500 readings per request, local MySQL): about 316 readings/second with
+per-reading inserts, about 24,730 readings/second with JDBC batching.
