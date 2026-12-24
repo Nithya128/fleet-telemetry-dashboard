@@ -27,8 +27,9 @@ class BatchIngestionServiceTest {
 
     private final TelemetryEventRepository repository = mock(TelemetryEventRepository.class);
     private final JdbcTemplate jdbc = mock(JdbcTemplate.class);
+    private final TripService tripService = mock(TripService.class);
     private final Validator validator = Validation.buildDefaultValidatorFactory().getValidator();
-    private final BatchIngestionService service = new BatchIngestionService(repository, jdbc, validator);
+    private final BatchIngestionService service = new BatchIngestionService(repository, jdbc, validator, tripService);
 
     private TelemetryRequest reading(String time, double speed) {
         return new TelemetryRequest("VEH-001", Instant.parse("2026-12-18T" + time + "Z"),

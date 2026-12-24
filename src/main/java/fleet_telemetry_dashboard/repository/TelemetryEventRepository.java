@@ -13,6 +13,8 @@ public interface TelemetryEventRepository extends JpaRepository<TelemetryEvent, 
 
     List<TelemetryEvent> findByVehicleIdOrderByTsAsc(String vehicleId);
 
+    List<TelemetryEvent> findByVehicleIdAndTsAfterOrderByTsAsc(String vehicleId, LocalDateTime after);
+
     Optional<TelemetryEvent> findFirstByVehicleIdOrderByTsDesc(String vehicleId);
 
     boolean existsByVehicleIdAndTs(String vehicleId, LocalDateTime ts);

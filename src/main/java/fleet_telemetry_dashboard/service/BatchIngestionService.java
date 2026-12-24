@@ -36,6 +36,7 @@ public class BatchIngestionService {
     private final TelemetryEventRepository telemetryEventRepository;
     private final JdbcTemplate jdbc;
     private final Validator validator;
+    private final TripService tripService;
 
     @Transactional
     public BatchResponse ingestBatch(List<TelemetryRequest> readings) {
@@ -88,6 +89,7 @@ public class BatchIngestionService {
                     r.vehicleId(), toUtc(r), r.lat(), r.lon(), r.speedKmh(), r.fuelPct(),
                     r.engineTempC(), r.rpm(), r.ignition()}).toList());
         }
+        fresh.stream().map(TelemetryRequest::vehicleId).distinct().forEach(tripService::detectTrips);
         return new BatchResponse(readings.size(), fresh.size(), duplicates, rejected, errors);
     }
 
